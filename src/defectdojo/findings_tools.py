@@ -1,6 +1,26 @@
 from typing import Any, Dict, List, Optional
 from defectdojo.client import get_client 
 
+# DefectDojo has no "status" filter on findings: each status is a boolean field.
+STATUS_FILTERS = {
+    "active": {"active": "true"},
+    "inactive": {"active": "false"},
+    "verified": {"verified": "true"},
+    "false positive": {"false_p": "true"},
+    "mitigated": {"is_mitigated": "true"},
+    "duplicate": {"duplicate": "true"},
+}
+
+
+def _status_filters(status: str) -> Optional[Dict[str, str]]:
+    """The DefectDojo filters for a status name, or None when the name is unknown."""
+    return STATUS_FILTERS.get(status.strip().lower())
+
+
+def _unknown_status(status: str) -> Dict[str, Any]:
+    names = ", ".join(name.title() for name in STATUS_FILTERS)
+    return {"status": "error", "error": f"Unsupported status: {status}. Use {names}."}
+
 # --- Finding Tool Definitions ---
 
 async def get_findings(product_name: Optional[str] = None, status: Optional[str] = None,
@@ -10,7 +30,7 @@ async def get_findings(product_name: Optional[str] = None, status: Optional[str]
 
     Args:
         product_name: Optional product name filter
-        status: Optional status filter
+        status: Optional status: Active, Inactive, Verified, False Positive, Mitigated or Duplicate
         severity: Optional severity filter
         limit: Maximum number of findings to return per page (default: 20)
         offset: Number of records to skip (default: 0)
@@ -22,7 +42,10 @@ async def get_findings(product_name: Optional[str] = None, status: Optional[str]
     if product_name:
         filters["product_name"] = product_name
     if status:
-        filters["status"] = status
+        status_filters = _status_filters(status)
+        if status_filters is None:
+            return _unknown_status(status)
+        filters.update(status_filters)
     if severity:
         filters["severity"] = severity
     if limit:
@@ -44,7 +67,7 @@ async def get_findings(product_name: Optional[str] = None, status: Optional[str]
 def register_tools(mcp):
     """Register finding-related tools with the MCP server instance."""
     mcp.tool(name="get_findings", description="Get findings with filtering options and pagination support")(get_findings)
-    mcp.tool(name="search_findings", description="Search for findings using a text query with pagination support")(search_findings)
+    mcp.tool(name="search_findings", description="Search for findings whose title contains a text, case-insensitively, with pagination support")(search_findings)
     mcp.tool(name="update_finding_status", description="Update the status of a finding (Active, Verified, False Positive, Mitigated, Inactive)")(update_finding_status)
     mcp.tool(name="add_finding_note", description="Add a note to a finding")(add_finding_note)
     mcp.tool(name="create_finding", description="Create a new finding")(create_finding)
@@ -56,9 +79,9 @@ async def search_findings(query: str, product_name: Optional[str] = None,
     """Search for findings using a text query with pagination.
 
     Args:
-        query: Text to search for in findings
+        query: Text the finding title must contain, case-insensitively (a CVE id, a package name)
         product_name: Optional product name filter
-        status: Optional status filter
+        status: Optional status: Active, Inactive, Verified, False Positive, Mitigated or Duplicate
         severity: Optional severity filter
         limit: Maximum number of findings to return per page (default: 20)
         offset: Number of records to skip (default: 0)
@@ -70,7 +93,10 @@ async def search_findings(query: str, product_name: Optional[str] = None,
     if product_name:
         filters["product_name"] = product_name
     if status:
-        filters["status"] = status
+        status_filters = _status_filters(status)
+        if status_filters is None:
+            return _unknown_status(status)
+        filters.update(status_filters)
     if severity:
         filters["severity"] = severity
     if limit:

@@ -45,9 +45,9 @@ class DefectDojoClient:
         return await self._request("GET", "/api/v2/findings/", params=filters)
     
     async def search_findings(self, query: str, filters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """Search for findings using a text query."""
+        """Search for findings whose title contains the query, case-insensitively."""
         params = filters or {}
-        params["search"] = query
+        params["title"] = query
         return await self._request("GET", "/api/v2/findings/", params=params)
     
     async def update_finding(self, finding_id: int, data: Dict[str, Any]) -> Dict[str, Any]:
